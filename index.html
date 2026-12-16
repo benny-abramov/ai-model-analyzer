@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Model Analyzer — See inside neural networks, layer by layer</title>
+<meta name="description" content="AI Model Analyzer is a Windows viewer for neural-network weights and activations: open safetensors, ONNX, GGUF and PyTorch files, compare a quantized model with the float one layer by layer, and find the layers that cause the error.">
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-alt: #f4f5fa;
+    --text: #1a1d2e;
+    --muted: #565d75;
+    --border: #dde0ec;
+    --card: #ffffff;
+    --navy: #1c2038;
+    --navy-2: #2d3566;
+    --accent: #3d6fd8;
+    --accent-ink: #ffffff;
+    --orange: #e98a0c;
+    --shadow: 0 6px 24px rgba(28, 32, 56, 0.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f111c;
+      --bg-alt: #151829;
+      --text: #e8eaf4;
+      --muted: #a3a9c2;
+      --border: #272c45;
+      --card: #171a2e;
+      --accent: #7da2ff;
+      --accent-ink: #0c1230;
+      --orange: #ffb23f;
+      --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+  /* Header */
+  header.site {
+    position: sticky; top: 0; z-index: 10;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+  }
+  header.site .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 18px; }
+  .brand img { width: 30px; height: 30px; }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 22px; font-size: 15px; }
+  nav a:hover { color: var(--text); }
+  @media (max-width: 760px) { nav { display: none; } }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(160deg, var(--navy) 0%, var(--navy-2) 100%);
+    color: #fff;
+    padding: 64px 0 0;
+  }
+  .hero .wrap { display: grid; grid-template-columns: 1fr; gap: 28px; text-align: center; }
+  .hero h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 0; letter-spacing: -0.5px; }
+  .hero .by { color: #b9c6ff; font-weight: 600; margin-top: -14px; }
+  .hero p.lead { font-size: clamp(17px, 2.2vw, 20px); color: #dde2f7; max-width: 780px; margin: 0 auto; }
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 13px 22px; border-radius: 10px; font-weight: 600; text-decoration: none;
+    border: 1px solid transparent; font-size: 16px;
+  }
+  .btn.primary { background: #7da2ff; color: #0c1230; }
+  .btn.primary[aria-disabled="true"] { background: rgba(255, 255, 255, 0.16); color: #dde2f7; cursor: default; border-color: rgba(255, 255, 255, 0.25); }
+  .btn.ghost { color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.08); }
+  .hero .shot { margin: 18px auto 0; max-width: 1040px; }
+  .hero .shot img {
+    width: 100%; height: auto; display: block;
+    border-radius: 12px 12px 0 0; box-shadow: 0 -4px 40px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Sections */
+  section { padding: 72px 0; }
+  section.alt { background: var(--bg-alt); }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 10px; letter-spacing: -0.3px; }
+  .sub { color: var(--muted); margin: 0 0 36px; max-width: 780px; }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 22px; box-shadow: var(--shadow);
+  }
+  .card h3 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); }
+
+  /* Functions: text next to a screenshot */
+  .fn { display: grid; gap: 28px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; padding: 34px 0; border-top: 1px solid var(--border); }
+  .fn:first-of-type { border-top: 0; padding-top: 0; }
+  .fn.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .fn.flip .text { order: 2; }
+  @media (max-width: 900px) { .fn, .fn.flip { grid-template-columns: 1fr; } .fn.flip .text { order: 0; } }
+  .fn h3 { margin: 0 0 10px; font-size: 22px; }
+  .fn .kicker { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; color: var(--accent); text-transform: uppercase; margin-bottom: 6px; }
+  .fn p { margin: 0 0 12px; color: var(--muted); }
+  .fn ul { margin: 0; padding-left: 18px; color: var(--muted); }
+  .fn li { margin: 5px 0; }
+  .fn li b, .fn p b { color: var(--text); }
+  figure { margin: 0; }
+  figure a { display: block; }
+  figure img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); box-shadow: var(--shadow); display: block; }
+  figcaption { color: var(--muted); margin-top: 8px; font-size: 14px; }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--bg-alt); font-weight: 600; width: 28%; }
+  tr:last-child td, tr:last-child th { border-bottom: 0; }
+  .table-scroll { overflow-x: auto; }
+
+  /* Download */
+  .download { text-align: center; }
+  .download .box {
+    display: inline-block; text-align: left; max-width: 720px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px; box-shadow: var(--shadow);
+  }
+  .soon { display: inline-block; background: color-mix(in srgb, var(--orange) 18%, transparent); color: var(--orange); font-weight: 700; padding: 3px 10px; border-radius: 999px; font-size: 13px; letter-spacing: 0.3px; }
+
+  /* Credits & footer */
+  .credits p { color: var(--muted); font-size: 15px; margin: 0 0 10px; }
+  footer { border-top: 1px solid var(--border); padding: 28px 0; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="images/modelanalyzer-256.png" alt="">AI Model Analyzer</a>
+    <nav>
+      <a href="#uses">Uses</a>
+      <a href="#functions">Main functions</a>
+      <a href="#formats">Formats</a>
+      <a href="#download">Download</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <h1>AI Model Analyzer</h1>
+      <div class="by">Neural-network weight and activation viewer · by Video Coding Tools Ltd</div>
+      <p class="lead">See what every layer of a neural network holds and computes, and where a quantized or
+        converted model goes wrong. Compare it with the original model layer by layer, and find the few
+        layers that cause most of the error.</p>
+      <div class="cta">
+        <a class="btn primary" aria-disabled="true">Download for Windows — coming soon</a>
+        <a class="btn ghost" href="#contact">Contact us</a>
+      </div>
+      <div class="shot">
+        <img src="images/diff.jpg" width="1440" height="837"
+             alt="AI Model Analyzer comparing a 4-bit model with the float model: a grid of per-channel difference maps and a per-layer relative-error chart">
+      </div>
+    </div>
+  </div>
+
+  <section id="uses">
+    <div class="wrap">
+      <h2>What it is for</h2>
+      <p class="sub">A model file is millions of numbers and a capture run is gigabytes more. AI Model Analyzer
+        draws them as pictures and charts, so you can see the structure, the outliers and the errors, the way a
+        video analyzer shows what an encoder did to each frame.</p>
+      <div class="grid">
+        <div class="card"><h3>Quantization and deployment</h3>
+          <p>Compare an INT8 or 4-bit model with the float model on the same input. See how much error each layer adds, which layers to keep at higher precision, and whether the error builds up over time.</p></div>
+        <div class="card"><h3>Debugging a converted model</h3>
+          <p>An export to ONNX, a new runtime or a new accelerator gives different results? Compare the two runs and find the first layer where they diverge.</p></div>
+        <div class="card"><h3>Inspecting weights</h3>
+          <p>Open a checkpoint as it is and look for outlier channels, dead filters, NaN or Inf values, and the quantization types stored in a GGUF file.</p></div>
+        <div class="card"><h3>Understanding activations</h3>
+          <p>See every feature map a convolutional network produced for an input, or how a value evolves token by token or frame by frame.</p></div>
+        <div class="card"><h3>Learning how models work</h3>
+          <p>Every tensor comes with a plain-language explanation of its role (attention, MLP, convolution, normalization) and how to read its picture.</p></div>
+        <div class="card"><h3>Safe with untrusted files</h3>
+          <p>PyTorch checkpoints are read by a data-only parser that never runs code from the file, so a downloaded model can be inspected without risk.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="functions" class="alt">
+    <div class="wrap">
+      <h2>Main functions</h2>
+      <p class="sub">The screenshots use public models: a learned video codec (MLVC-S) coding the Bus test sequence,
+        ResNet-50, GPT-2 and SmolLM2.</p>
+
+      <div class="fn">
+        <div class="text">
+          <span class="kicker">Compare two runs</span>
+          <h3>Quantization diff, layer by layer</h3>
+          <p>Open the reference run (for example the float model), then <b>File › Compare With</b> and pick the other run,
+            such as the quantized model on the same input. Tensors are paired by name and step, and the error of all of
+            them is computed in a fraction of a second, even for gigabyte traces.</p>
+          <ul>
+            <li><b>Difference map</b>: compared − reference for every channel, blue where it came out lower and red where it came out higher. Switch to either run with a key, and hover to see all three values.</li>
+            <li><b>Error per layer</b>: SQNR, PSNR, relative RMS error, max error and cosine similarity, with a chart of the error of every layer in execution order. The tallest bar is one click away.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/diff.jpg"><img src="images/diff.jpg" width="1440" height="837" loading="lazy"
+               alt="Channel grid of difference maps between a 4-bit and a float model, with a per-layer relative-error chart"></a>
+          <figcaption>A 4-bit-weight model against the float one: the error of one layer's 192 feature maps, and the error of every layer below.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn flip">
+        <div class="text">
+          <span class="kicker">Find the cause</span>
+          <h3>Local vs inherited error</h3>
+          <p>A layer's error has two sources: what its own quantized weights add, and what arrives from earlier layers.
+            When the capture also runs each quantized layer on the reference model's inputs, the analyzer splits the
+            error exactly: <b>total = local + inherited</b>.</p>
+          <ul>
+            <li>The dark part of each error bar is the layer's own share.</li>
+            <li>Chart or colour the graph by <b>local error</b> to see the few layers that cause the damage, not every layer downstream of them. Those are the candidates to keep at higher precision.</li>
+            <li>Layers that quantization does not change show exactly zero local error.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/local.jpg"><img src="images/local.jpg" width="1440" height="837" loading="lazy"
+               alt="Local error maps of one layer and a chart of local error per layer with one clear spike"></a>
+          <figcaption>The local error of one layer, and the local error of every layer: one layer stands out.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn">
+        <div class="text">
+          <span class="kicker">Over time</span>
+          <h3>Error per step: drift</h3>
+          <p>Models that run in a loop (a video codec using its previous output, an LLM generating token after token) can
+            accumulate error. The <b>Steps</b> chart shows the selected tensor at every step, so drift is easy to spot.</p>
+          <ul>
+            <li>Any statistic or error measure, for any tensor.</li>
+            <li>Click a bar to jump to that step; the step slider moves through the whole run.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/drift.jpg"><img src="images/drift.jpg" width="1440" height="837" loading="lazy"
+               alt="Difference of a decoded frame between two models, with a chart of its error growing over four frames"></a>
+          <figcaption>The decoded picture of the 4-bit codec against the float codec: the error grows frame after frame.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn flip">
+        <div class="text">
+          <span class="kicker">Weights</span>
+          <h3>Open model files directly</h3>
+          <p>Drop a safetensors, ONNX, GGUF, .pt2 or PyTorch checkpoint on the window. Weights are read in place from the
+            file, and statistics for every tensor are computed on all cores. GPT-2 (548 MB) opens in about two seconds.</p>
+          <ul>
+            <li><b>Heat map</b> of any tensor with zoom and pan, diverging colours for signed values, and a robust range that ignores the extreme 1 %.</li>
+            <li><b>Layers chart</b> of standard deviation, max |value|, mean, % zeros or NaN/Inf count: outlier layers stand out as spikes.</li>
+            <li>Tensors listed in network order, each with an explanation of its role.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/weights.jpg"><img src="images/weights.jpg" width="1440" height="837" loading="lazy"
+               alt="GPT-2 attention projection weights as a heat map, with a chart of max absolute value per tensor"></a>
+          <figcaption>GPT-2's query/key/value projection of block 5, and the largest value of every weight tensor.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn">
+        <div class="text">
+          <span class="kicker">Quantized LLMs</span>
+          <h3>GGUF with its quantization types</h3>
+          <p>llama.cpp's GGUF files open directly, including split files. Quantized blocks (Q4_0 to Q8_0, the K-quants,
+            IQ4 and MXFP4) are decoded only when shown, so large models open instantly.</p>
+          <ul>
+            <li>The <b>Type</b> column shows how each tensor is stored: a "Q4_K_M" file mixes several types.</li>
+            <li>The histogram and statistics describe the decoded values.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/gguf.jpg"><img src="images/gguf.jpg" width="1440" height="837" loading="lazy"
+               alt="SmolLM2 GGUF file with a mix of Q4_K, Q5_0, Q6_K and Q8_0 tensors"></a>
+          <figcaption>SmolLM2-135M in Q4_K_M: each tensor's quantization type, and a decoded MLP weight.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn flip">
+        <div class="text">
+          <span class="kicker">Activations</span>
+          <h3>Every feature map of a run</h3>
+          <p>Activation traces record what each layer produced for real inputs, one step per input, token or frame.
+            They are captured from PyTorch or ONNX Runtime with the companion Python package <b>tensortrace</b>.</p>
+          <ul>
+            <li><b>Channel grid</b> shows all channels of a feature map side by side.</li>
+            <li>Paint values beyond N standard deviations to find exploding or dead channels.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/acts.jpg"><img src="images/acts.jpg" width="1440" height="837" loading="lazy"
+               alt="ResNet-50 feature maps of one layer shown as a grid of 64 channels"></a>
+          <figcaption>The 64 feature maps of a ResNet-50 convolution for one input image.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn">
+        <div class="text">
+          <span class="kicker">Structure</span>
+          <h3>Graph view</h3>
+          <p>The network's computation graph, from ONNX and .pt2 files or recorded with a trace, with modules as
+            collapsible groups and the shape of every tensor.</p>
+          <ul>
+            <li>Colour the ops by a statistic of their output, or by error when comparing two runs.</li>
+            <li>Click an op to open its output or weights.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/graph.jpg"><img src="images/graph.jpg" width="1440" height="837" loading="lazy"
+               alt="ResNet-50 bottleneck block in the graph view, ops coloured by the largest value of their output"></a>
+          <figcaption>A ResNet-50 bottleneck block, ops coloured by the largest value of their output.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="formats">
+    <div class="wrap">
+      <h2>Supported formats</h2>
+      <p class="sub">Model files open directly; activations need a capture run.</p>
+      <div class="table-scroll">
+        <table>
+          <tr><th>Weights</th><td>safetensors (single and sharded), ONNX (with external data), GGUF (including split files), PyTorch .pt2 (torch.export), PyTorch checkpoints (.pt, .pth, .ckpt, pytorch_model.bin)</td></tr>
+          <tr><th>Quantized types</th><td>GGUF Q4_0, Q4_1, Q5_0, Q5_1, Q8_0, Q2_K–Q6_K, Q8_K, IQ4_NL, IQ4_XS, MXFP4; float32, float16, bfloat16 and integer tensors</td></tr>
+          <tr><th>Graphs</th><td>ONNX, .pt2, and graphs recorded in traces</td></tr>
+          <tr><th>Activation traces</th><td>.ttrc, captured from PyTorch or ONNX Runtime with tensortrace</td></tr>
+          <tr><th>Comparison metrics</th><td>SQNR, PSNR, relative RMS error, RMS and max error, cosine similarity, NaN/Inf mismatches; local and inherited error</td></tr>
+          <tr><th>Command line</th><td>ttrc-info: summary, tensor dump and comparison of traces and model files, with JSON output</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="download" class="download alt">
+    <div class="wrap">
+      <h2>Download</h2>
+      <div class="box">
+        <p><span class="soon">COMING SOON</span></p>
+        <p>The Windows installer (version 0.1) will be available here shortly. In the meantime, contact us for early access or questions.</p>
+        <table>
+          <tr><th>System</th><td>Windows 10 or 11, 64-bit</td></tr>
+          <tr><th>Disk space</th><td>About 40 MB</td></tr>
+          <tr><th>Installation</th><td>For all users, or for the current user without administrator rights. Includes an uninstaller.</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="wrap">
+      <h2>Contact</h2>
+      <p class="sub">Questions, feedback or early access: write to
+        <a href="mailto:benny.abramov@gmail.com">benny.abramov@gmail.com</a>.</p>
+    </div>
+  </section>
+
+  <section class="credits alt">
+    <div class="wrap">
+      <h2>Credits</h2>
+      <p>AI Model Analyzer uses <b>Qt</b> (LGPLv3) as replaceable shared libraries, and the MinGW-w64 runtime
+        (GCC Runtime Library Exception). The full license texts are included with the installer.</p>
+      <p>The file readers, graph layout and analysis are the product's own code. Screenshots show
+        Microsoft's MLVC learned video codec, ResNet-50, OpenAI's GPT-2 and Hugging Face's SmolLM2.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Video Coding Tools Ltd</span>
+    <a href="mailto:benny.abramov@gmail.com">benny.abramov@gmail.com</a>
+  </div>
+</footer>
+
+</body>
+</html>
