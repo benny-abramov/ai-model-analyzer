@@ -198,7 +198,7 @@
     <div class="wrap">
       <h2>Main functions</h2>
       <p class="sub">The screenshots use public models: a learned video codec (MLVC-S) coding the Bus test sequence,
-        ResNet-50, GPT-2 and SmolLM2.</p>
+        ResNet-50, GPT-2 and SmolLM2; the activation-function picture uses a small test run.</p>
 
       <div class="fn">
         <div class="text">
@@ -313,6 +313,26 @@
       </div>
 
       <div class="fn">
+        <div class="text">
+          <span class="kicker">Non-linearities</span>
+          <h3>Activation functions</h3>
+          <p>Select an activation layer and Details shows the function's name, its formula with the model's own
+            parameters (for example Leaky ReLU's slope), and its curve. The layer's real values are drawn on the curve,
+            so clipping and saturation are easy to spot.</p>
+          <ul>
+            <li><b>Red</b>: the part of the curve the layer used. <b>Orange</b>: the range and distribution of its outputs. <b>Blue</b>: the range of its inputs.</li>
+            <li>About 30 functions: ReLU, Leaky ReLU, GELU, SiLU, sigmoid, tanh, softplus, clamp and more.</li>
+            <li>In .pt2 and .onnx model files, click an activation op in the graph to see its formula and curve.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/activations.jpg"><img src="images/activations.jpg" width="1440" height="500" loading="lazy"
+               alt="Curves and formulas of ReLU, Leaky ReLU, GELU, tanh, hard tanh and sigmoid, with the values each layer produced marked on the curve"></a>
+          <figcaption>Six activation functions with their formulas. Hard tanh clips at 3: the red reaches its flat top.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn flip">
         <div class="text">
           <span class="kicker">Structure</span>
           <h3>Graph view</h3>
