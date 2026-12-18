@@ -296,6 +296,26 @@
 
       <div class="fn flip">
         <div class="text">
+          <span class="kicker">LLM memory</span>
+          <h3>KV cache, token by token</h3>
+          <p>While an LLM generates text, every attention layer stores each token's <b>key</b> and <b>value</b> so later
+            tokens can look them up instead of recomputing them: the model's decoded picture buffer. tensortrace
+            records the whole cache at every step, and the analyzer shows it layer by layer.</p>
+          <ul>
+            <li>One panel per head: rows are the tokens so far, columns the head's channels. Step through the run to watch the cache grow; hover a row to see its token.</li>
+            <li>Outlier key channels show up as vertical stripes: the reason keys are usually quantized per channel.</li>
+            <li>Compare a float run with a quantized-cache run to see the cache error per layer and token, and what it does to the output.</li>
+          </ul>
+        </div>
+        <figure>
+          <a href="images/kvcache.jpg"><img src="images/kvcache.jpg" width="1440" height="837" loading="lazy"
+               alt="Keys of one layer of SmolLM2's KV cache after 76 tokens, three heads side by side, with outlier channels as vertical stripes"></a>
+          <figcaption>SmolLM2-135M: the keys of layer 15 for 76 tokens, its three heads side by side. The dark stripes are outlier channels.</figcaption>
+        </figure>
+      </div>
+
+      <div class="fn">
+        <div class="text">
           <span class="kicker">Activations</span>
           <h3>Every feature map of a run</h3>
           <p>Activation traces record what each layer produced for real inputs, one step per input, token or frame.
@@ -312,7 +332,7 @@
         </figure>
       </div>
 
-      <div class="fn">
+      <div class="fn flip">
         <div class="text">
           <span class="kicker">Non-linearities</span>
           <h3>Activation functions</h3>
@@ -332,7 +352,7 @@
         </figure>
       </div>
 
-      <div class="fn flip">
+      <div class="fn">
         <div class="text">
           <span class="kicker">Structure</span>
           <h3>Graph view</h3>
